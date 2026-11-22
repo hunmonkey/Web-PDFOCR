@@ -5,7 +5,8 @@ PDFOCR 운영서버 배포 도우미
 운영서버(Unraid, HWAN-IN)에 접속해 최신 코드를 받아 컨테이너를 다시 올린다.
 사람이 SSH 창을 열고 명령을 하나씩 치던 일을 한 줄로 끝내기 위한 도구다.
 
-접속에 필요한 값은 모두 루트의 Rule_PW.txt에서 읽는다.
+서버 접속은 비밀번호가 아니라 이 PC의 열쇠 파일(~/.ssh/id_ed25519_hwanin)로 한다.
+나머지 접속 값(주소·포트·계정·토큰)은 루트의 Rule_PW.txt에서 읽는다.
 그 파일은 .gitignore에 들어 있어 저장소에 올라가지 않는다.
 이 파일에는 비밀번호나 토큰을 절대 적지 않는다.
 
@@ -31,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PW_FILE = ROOT / "Rule_PW.txt"
+SSH_KEY = Path.home() / ".ssh" / "id_ed25519_hwanin"
 
 # 윈도우 명령창의 기본 글자표(cp949)로는 찍히지 않는 기호가 있어 UTF-8로 맞춘다.
 # 맞추지 않으면 화면에 글을 찍다가 프로그램이 그대로 멈춰 버린다.
@@ -81,7 +83,8 @@ class Server:
         self.host = read_secret("Unraid 서버 호스트(UNRAID_HOST)")
         self.port = int(read_secret("Unraid_SSH_PORT"))
         self.user = read_secret("Unraid_SSH_USER")
-        self._password = read_secret("Unraid_SSH_PASSWORD")
+        if not SSH_KEY.is_file():
+            die(f"열쇠 파일 {SSH_KEY} 이 없습니다. 이 PC의 열쇠를 서버에 등록한 뒤 다시 실행해 주세요.")
         self._token = read_secret("Github_Access_Token(Classic)")
         self._github_user = read_secret("Github_User_ID")
 
@@ -90,7 +93,7 @@ class Server:
         try:
             self.client.connect(
                 hostname=self.host, port=self.port, username=self.user,
-                password=self._password, timeout=20,
+                key_filename=str(SSH_KEY), timeout=20,
                 allow_agent=False, look_for_keys=False,
             )
         except Exception as error:
@@ -102,10 +105,9 @@ class Server:
         return f"https://{self._github_user}:{self._token}@{REPO_PATH}"
 
     def mask(self, text: str) -> str:
-        """화면에 나갈 글에서 비밀번호와 토큰을 가린다."""
-        for secret in (self._token, self._password):
-            if secret:
-                text = text.replace(secret, "***")
+        """화면에 나갈 글에서 토큰을 가린다."""
+        if self._token:
+            text = text.replace(self._token, "***")
         return text
 
     def run(self, command: str, timeout: int = 900):
