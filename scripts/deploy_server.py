@@ -43,6 +43,9 @@ for _stream in (sys.stdout, sys.stderr):
 # 운영서버 안에서 이 프로젝트가 놓인 자리와, 웹이 듣고 있는 문 번호
 SRC_DIR = "/mnt/user/appdata/Web-PDFOCR/src"
 CONTAINER = "Web-PDFOCR"
+# 서버 폴더 주인(nobody)과 실행 계정(root)이 달라 git이 거부하므로, 명령마다 이 폴더를 믿는다고 알려 준다.
+# (Unraid는 재부팅하면 /root 설정을 잊으므로 서버 전역 설정 대신 여기서 처리한다)
+GIT = f"git -c safe.directory={SRC_DIR}"
 PORT = 2222
 REPO_PATH = "github.com/hunmonkey/Web-PDFOCR.git"
 
@@ -133,8 +136,8 @@ def inspect(server: Server) -> None:
     """서버를 살펴보기만 한다. 아무것도 바꾸지 않는다."""
     print("\n███ 서버 살펴보기 (아무것도 바꾸지 않습니다)")
     server.show("서버 이름과 시각", "hostname; date")
-    server.show("지금 올라가 있는 코드", f"cd {SRC_DIR} && git log --oneline -1 && git branch --show-current")
-    server.show("손대지 않은 상태인지", f"cd {SRC_DIR} && git status --short | head -10 || echo '   (깨끗함)'")
+    server.show("지금 올라가 있는 코드", f"cd {SRC_DIR} && {GIT} log --oneline -1 && {GIT} branch --show-current")
+    server.show("손대지 않은 상태인지", f"cd {SRC_DIR} && {GIT} status --short | head -10 || echo '   (깨끗함)'")
     server.show("컨테이너 상태", f"cd {SRC_DIR} && docker compose ps")
     server.show("웹이 응답하는지",
                 f"curl -s -o /dev/null -w '응답코드 %{{http_code}}' http://127.0.0.1:{PORT}/login")
@@ -145,23 +148,23 @@ def pull(server: Server, branch: str) -> None:
     """최신 코드를 받아 온다."""
     print(f"\n███ 1단계. 최신 코드 받기 ({branch} 가지)")
 
-    code, out, _ = server.run(f"cd {SRC_DIR} && git status --porcelain")
+    code, out, _ = server.run(f"cd {SRC_DIR} && {GIT} status --porcelain")
     if out.strip():
         print("   " + out.strip().replace("\n", "\n   "))
         die("서버에서 직접 고친 파일이 있습니다. 덮어쓰지 않도록 멈췄습니다. 먼저 정리해 주세요.")
 
     if server.show("받아 오기",
-                   f"cd {SRC_DIR} && git fetch '{server.fetch_url}' {branch} 2>&1 | tail -5") != 0:
+                   f"cd {SRC_DIR} && {GIT} fetch '{server.fetch_url}' {branch} 2>&1 | tail -5") != 0:
         die("코드를 받아 오지 못했습니다.")
 
     # --ff-only: 서버 쪽에만 있는 딴 커밋이 있으면 억지로 합치지 않고 멈춘다.
     if server.show("받은 것으로 맞추기",
-                   f"cd {SRC_DIR} && git merge --ff-only FETCH_HEAD 2>&1 | tail -5") != 0:
+                   f"cd {SRC_DIR} && {GIT} merge --ff-only FETCH_HEAD 2>&1 | tail -5") != 0:
         die("받은 코드로 맞추지 못했습니다. 서버 쪽에만 있는 커밋이 있는지 확인해 주세요.")
 
-    server.show("지금 올라간 코드", f"cd {SRC_DIR} && git log --oneline -1")
+    server.show("지금 올라간 코드", f"cd {SRC_DIR} && {GIT} log --oneline -1")
     server.show("토큰이 남지 않았는지 확인",
-                f"cd {SRC_DIR} && git remote -v | head -1; "
+                f"cd {SRC_DIR} && {GIT} remote -v | head -1; "
                 "test -f /root/.git-credentials && echo '주의: 자격증명 파일이 생겼습니다' "
                 "|| echo '자격증명 파일 없음 (정상)'")
 
